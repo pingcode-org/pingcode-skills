@@ -12,7 +12,7 @@
    pc pjm workitem create --data '{"project_id":"<project-id>","type_id":"<type-id>","title":"Example"}'
    ```
 
-   创建必须使用实际类型 ID，不能用 `bug` 等标签代替。
+   创建必须使用实际类型 ID，不能用 `bug` 等标签代替。`description` 按原样存储并由网页端按 HTML 渲染，**不会自动把 Markdown 转成富文本**；需要标题、列表等格式时先转成 HTML 再提交。
 4. 读取返回的 ID，并验证创建的工作项。
 
 官方创建文档：
