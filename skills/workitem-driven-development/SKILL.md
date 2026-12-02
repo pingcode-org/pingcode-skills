@@ -23,7 +23,7 @@ PingCode 操作全部依赖 **`use-pingcode-cli` skill**：先按它预检 `pc` 
 - **不读、不遍历、不改机器生成的目录与文件**：依赖目录、构建产物、缓存/覆盖率、生成的原生工程、`.env`/编辑器目录；判据以 `.gitignore` 为唯一基准。锁文件与 `*.log` 按需 grep，不整读。密钥不输出到对话、不写入文件、不提交。
 - 不手改 codegen / 构建产物，生成物只能由生成器重新生成。
 - 不声称执行过未实际运行的检查；CI 失败或缺失要如实说明。
-- **PingCode 的 `description` 和评论 `content` 由 API 原样存储、网页端按 HTML 渲染，不会自动转换 Markdown**；写入前必须先转成 HTML（见第 5 节），不要把 `##`、`-` 等 Markdown 原文直接写进 API。
+- **PingCode 工作项 `description` 由 API 原样存储、网页端按 HTML 渲染，不会自动转换 Markdown**；写描述前必须先转成 HTML（见第 5 节）。**评论不支持 HTML 富文本**，评论保持 Markdown / 纯文本，不要转 HTML，也不要写 HTML 标签。
 - 每次开完 PR 都要**主动问用户是否发评论提醒评审**（「只提交、不通知」也是合法选项）。是否通知由用户定，但**不能不问**；也**不能未经确认就 @ 任何人**。用户确认通知时，优先推荐 PingCode 用户作候选，允许改选他人或只提交。
 - 需要长期保留的文档统一沉淀到 `docs/`，不散落在源码目录、个人笔记或聊天记录里。
 
@@ -99,27 +99,20 @@ pc pjm workitem update <工作项id> --data '{"state_id":"<进行中状态ID>"}'
 1. 读标题、描述、评论、附件，结合父/子/关联工作项理解验收意图。
 2. 工作量较大（跨模块、多阶段、可并行）时，先提示用户是否创建子工作项（类型为任务），用户同意后再创建；再询问是否按顺序逐个领取执行。每个子任务仍各自走认领 → 分支 → PR 全流程。此步只适用于非 Feature 的执行类工作项，Feature 走拆解流程，Code Review 不受此约束。
 3. 先把方案与要改的文件告知用户，**不要落盘**；用户确认后才开始改代码。
-4. 沟通中明确的关键结论、范围边界、实施进展、完成总结，及时以 Markdown 撰写、**转成 HTML 后**评论到工作项；描述字段同理（PingCode API 不解析 Markdown，规则见下）：
-   - 先用 Markdown 写正文，再跑本 skill 目录下的 `scripts/markdown-to-html.py`（与 `SKILL.md` 同目录，仅用 Python 标准库）转换。不确定安装位置时先定位：`find ~/.agents/skills ~/.claude/skills ~/.config/opencode/skills -name markdown-to-html.py 2>/dev/null | head -1`。
+4. 沟通中明确的关键结论、范围边界、实施进展、完成总结，及时评论到工作项：
+   - **评论不支持 HTML 富文本，直接写 Markdown / 纯文本，不要转 HTML**；用换行分段、`-` / `1.` 列点，不写 HTML 标签。
+   - **评论正文用 JSON 序列化生成，不要手拼**：正文含换行/引号/反斜杠时，用 `jq -n --arg content "$COMMENT"`（或等价方式）生成请求体，经 `--data @-` 或 `--data @文件` 传入。手写 JSON 时只有 `\n` 表示换行，写成 `\\n` 会在正文留下字面量 `\n`；发送前用 `--dry-run` 核对 `content` 与 Markdown 原文一致。
+   - **工作项描述是 HTML 字段**：PingCode API 不解析 Markdown，直接写 `##`、`-` 会显示原始字符（实测 #REP-1287 描述）。写描述前用本 skill 目录下的 `scripts/markdown-to-html.py`（与 `SKILL.md` 同目录，仅用 Python 标准库）转换。不确定安装位置时先定位：`find ~/.agents/skills ~/.claude/skills ~/.config/opencode/skills -name markdown-to-html.py 2>/dev/null | head -1`。
      ```bash
      MD2HTML="<本 skill 目录>/scripts/markdown-to-html.py"
-     python3 "$MD2HTML" comment.md > comment.html
-     jq -n --arg content "$(cat comment.html)" \
-       '{principal_type:"workitem", principal_id:"<工作项id>", content:$content}' \
-       | pc comments create --data @- --dry-run
-     ```
-   - 写描述：
-     ```bash
      python3 "$MD2HTML" description.md > description.html
      jq -n --arg description "$(cat description.html)" '{description:$description}' \
        | pc pjm workitem update <工作项id> --data @- --dry-run
      ```
      更新已有描述时先 `get` 取回原文，只替换本次修改的片段，避免覆盖其它 HTML 内容。
-   - 支持的 Markdown：标题、段落、有序/无序/嵌套列表、任务列表（`- [ ]` / `- [x]`）、代码块、行内代码、粗体/斜体/删除线、链接、引用、表格、分隔线。脚本只输出 PingCode 编辑器同款标签（`<h2>`、`<p>`、`<ul><li>`、`<pre><code>` 等），不生成样式或脚本。
-   - **不要把 `##`、`-`、`**` 等 Markdown 原文直接写进 `description` / `content`**（实测 #REP-1287 描述、#REP-1286 评论都显示成了原始字符）；也不要手拼大段 HTML，统一走脚本。
+   - 描述转换支持：标题、段落、有序/无序/嵌套列表、任务列表（`- [ ]` / `- [x]`）、代码块、行内代码、粗体/斜体/删除线、链接、引用、表格、分隔线。脚本只输出 PingCode 编辑器同款标签（`<h2>`、`<p>`、`<ul><li>`、`<pre><code>` 等），不生成样式或脚本。
    - 输入已经是 HTML（以 `<p>` / `<h2>` / `<ul>` 等开头）时脚本原样透传；确需重转时加 `--force`。
-   - **评论正文用 JSON 序列化生成，不要手拼**：正文含换行/引号/反斜杠时，用 `jq -n --arg content "$(cat ...)"`（或等价方式）生成请求体，经 `--data @-` 或 `--data @文件` 传入。手写 JSON 时只有 `\n` 表示换行，写成 `\\n` 会在正文留下字面量 `\n`；发送前用 `--dry-run` 核对 `content` 是转换后的 HTML。
-   - 发送后重新 `get` / `comments list` 验证 `description` / `content` 以 `<` 开头、列表标签成对；渲染异常时先检查是否把 Markdown 原样写入。
+   - 发送后重新 `get` 验证 `description` 以 `<` 开头、列表标签成对；评论则用 `comments list` 确认内容与 Markdown 原文一致，出现 HTML 标签说明误用了转换脚本。
    - **链接 / 引用边界（所有输出通用；PingCode 自动链接规则实测）**：这条规则**不限于 PingCode 评论**——工作项评论、PR 描述、对话回复与完成总结等任何输出都要遵守。裸链接（GitHub PR、文件 URL 等）、分支名（如 `#REP-1088/(feat)project-loading-skeleton`）与 `#编号` 引用后若紧跟全角标点（`（）：，。；！？`），PingCode 不会把它识别为链接终止，会把后面的文字一并吞进超链接导致链接失效或变形。典型症状：`- 分支：#REP-1088/(feat)project-loading-skeleton（commit 7b4d5c94，已推送）` 里的 `（commit…）` 被并入分支链接。规则：
      - 任何 URL、分支名、`#编号` 之后必须接**空格或换行**，再接说明文字或全角标点；禁止 `https://x.com/639（base: develop）`、`#REP-1088/(feat)xxx（commit abc，已推送）` 这类写法。
      - 推荐把补充信息另起一行或用半角括号并与片段之间留空格，例如：`PR：https://github.com/atinc/reping/pull/639 （base: develop）`、`- 分支：#REP-1088/(feat)project-loading-skeleton （commit 7b4d5c94，已推送）`。
@@ -175,7 +168,7 @@ git checkout -b '#ABC-42/(feat)user-login'
 
 1. 复查工作项状态：**已是完成态（如“已修复”/“已完成”，常由 PR 合并自动化流转）则不要重复设置**，仅核对结果；否则才把状态置为完成态。
 2. 复查评审状态：列出本次是否发了评审通知、通知了谁、走的是哪些通道（用户可选“只提交不通知”），以及当前是否已通过；未通过时提醒用户等待评审，不要自行绕过。
-3. 无论是否改状态，都追加一条总结评论（Markdown 撰写后按第 5 节转 HTML）：交付内容、验证结果、评审通知情况（已通知谁 / 用户选择不通知）、后续衔接。
+3. 无论是否改状态，都追加一条总结评论（评论保持 Markdown / 纯文本，不转 HTML）：交付内容、验证结果、评审通知情况（已通知谁 / 用户选择不通知）、后续衔接。
 4. 不把过程信息另存本地；需要长期保留的经验按第 10 节沉淀。
 
 ## 9. Code Review（按需）
@@ -183,7 +176,7 @@ git checkout -b '#ABC-42/(feat)user-login'
 对 `#<Identifier>` 或指定 PR 做评审时：
 
 1. 先查工作项状态与评论，确认没有进行中的评审或已有结论；有则停下告知用户，除非用户明确要求重新评审。
-2. 先发一条评论（Markdown 转 HTML，见第 5 节），注明当前用户开始 Code Review 与 PR 地址，作为占用标记；**先留痕再看代码**。
+2. 先发一条评论（评论不转 HTML，保持 Markdown / 纯文本），注明当前用户开始 Code Review 与 PR 地址，作为占用标记；**先留痕再看代码**。
 3. 在系统临时目录建独立只读 worktree，例如 `<临时目录>/${REPO_NAME}-pr<n>`；不要在当前工作区执行 git 或构建操作。
 4. 只做代码与规范检查；**默认不跑 lint / typecheck / test / 构建**，CI 结果直接引用 `gh pr view <n> --json statusCheckRollup`；仓库明确要求本地跑时才跑，并说明跑了什么。未运行不要声称运行过。
 5. 结论只用「通过 / 拒绝 / 不确定」并附理由，交用户选择。

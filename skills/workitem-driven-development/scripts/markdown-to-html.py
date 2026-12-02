@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""把 Markdown 转成 PingCode 描述/评论可渲染的 HTML。
+"""把 Markdown 转成 PingCode 工作项描述可渲染的 HTML。
 
-PingCode REST API 的 description / content 字段按原样存储并由网页端按 HTML
-渲染，不会把 Markdown 转成富文本。写入前先用本脚本转换，再 JSON 序列化发送。
+PingCode REST API 的 description 字段按原样存储并由网页端按 HTML 渲染，
+不会把 Markdown 转成富文本；写入描述前先用本脚本转换，再 JSON 序列化发送。
+评论（comments content）不支持 HTML 富文本，保持 Markdown/纯文本，不要用本脚本。
 
 用法：
     python3 markdown-to-html.py body.md
     cat body.md | python3 markdown-to-html.py
     python3 markdown-to-html.py --force body.md   # 已含 HTML 也强制再转
 
-只依赖 Python 3 标准库，覆盖工作项常用的 Markdown 子集。
+只依赖 Python 3 标准库，覆盖工作项描述常用的 Markdown 子集。
 """
 
 from __future__ import annotations
