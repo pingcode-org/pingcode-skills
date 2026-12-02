@@ -66,8 +66,10 @@ Skill 与 CLI 独立更新：命令和参数以本机 `pc --help` 为准；API �
 │   └── <skill-name>/
 │       ├── SKILL.md            # 必需，含 YAML frontmatter（name、description）
 │       ├── reference.md        # 可选，单份详细资料（如开发工作流）
-│       └── references/         # 可选，按主题拆分的资料（如 CLI 操作）
-│           └── <topic>.md
+│       ├── references/         # 可选，按主题拆分的资料（如 CLI 操作）
+│       │   └── <topic>.md
+│       └── scripts/            # 可选，随 skill 安装的辅助脚本
+│           └── <script>
 ├── templates/
 │   └── SKILL.md.template       # 新建 skill 的模板（不会被安装）
 ├── scripts/
@@ -80,6 +82,7 @@ Skill 与 CLI 独立更新：命令和参数以本机 `pc --help` 为准；API �
 
 - 一个 skill 一个目录，目录名必须与 `SKILL.md` 中的 `name` 一致（小写 kebab-case）。
 - `SKILL.md` 只写核心流程，详细资料拆到同目录的其它 Markdown 文件或 `references/`，并在 `SKILL.md` 中链接。
+- 辅助脚本放在 skill 目录的 `scripts/` 下，在 `SKILL.md` 中用相对 skill 目录的路径说明；脚本不得依赖目录外的文件或本机路径。
 - 文件链接相对于链接所在文件解析；每个 skill 的资料必须包含在自己的目录内，不能依赖相邻源码仓库、用户本机路径或目录外的符号链接。
 - 不要在仓库根目录放 `SKILL.md`——Skills CLI 默认只识别根目录的那一个，会忽略 `skills/` 下的其它 skill。
 

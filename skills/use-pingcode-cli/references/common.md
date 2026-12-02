@@ -45,7 +45,7 @@ pc relations create --data '{"principal_type":"testrun","principal_id":"<run-id>
 
 ## 评论、文件与工时
 
-评论先解析主体，查看 `pc comments create --help` 及 Docs 页面，再提交用户要求的内容并验证返回评论。评论没有更新命令，除非用户明确要求替换，否则不要通过删除再发布模拟编辑。
+评论先解析主体，查看 `pc comments create --help` 及 Docs 页面，再提交用户要求的内容并验证返回评论。评论没有更新命令，除非用户明确要求替换，否则不要通过删除再发布模拟编辑。`content` 按原样存储并由网页端按 HTML 渲染，**不会自动转换 Markdown**；需要标题、列表等富文本时，先转成 HTML 再提交。
 
 文件上传查看 `pc attachments upload-file --help` 及文件参数。JSON 代码段上传是另一个操作，不能把它当作文件字节的替代编码。验证附件元数据及其主体，不打印二进制内容。
 

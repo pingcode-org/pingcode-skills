@@ -275,31 +275,83 @@ git push --force-with-lease
 1. 复查工作项状态：
    - 已是完成态（如“已修复”/“已完成”，常由 PR 合并自动化流转）则不再重复设置，仅核对结果。
    - 否则才把状态置为完成态，状态 id 按项目实际配置解析。
-2. 追加一条**纯文本**总结评论：交付内容、验证结果、评审通知情况（已通知谁 / 用户选择不通知）、后续衔接。
+2. 追加一条总结评论（Markdown 撰写后转 HTML）：交付内容、验证结果、评审通知情况（已通知谁 / 用户选择不通知）、后续衔接。
 
    ```bash
-   COMMENT="交付内容……
+   cat > comment.md <<'EOF'
+   交付内容……
    - 验证：……
-   - 评审：……"
-   jq -n --arg content "$COMMENT" \
+   - 评审：……
+   EOF
+
+   python3 "<本 skill 目录>/scripts/markdown-to-html.py" comment.md > comment.html
+   jq -n --arg content "$(cat comment.html)" \
      '{principal_type:"workitem", principal_id:"<工作项id>", content:$content}' \
-     | pc comments create --data @-
+     | pc comments create --data @- --dry-run
    ```
-   正文含换行时优先这种 `jq -n --arg` + `--data @-` 写法，必要时先加 `--dry-run` 核对。
+   转换脚本见下方「Markdown → HTML」；正文含换行时优先这种 `jq -n --arg` + `--data @-` 写法，必要时先加 `--dry-run` 核对。
 3. 需要 @ 人时用 `[@<用户ID>|<登录名>]`；用户 ID 经 `pc organization user list` 解析。只写 `@登录名` 不会触发提及。
-4. 评论换行分段、用 `-`/`1.` 列点，不写 HTML 标签。
+4. 评论用 Markdown 撰写，发送前转换成 HTML；不要把 Markdown 原文或手写 HTML 直接塞进 `content`。
 5. **链接 / 引用边界（PingCode 自动链接规则，实测）**：裸链接、分支名（如 `#REP-1088/(feat)project-loading-skeleton`）与 `#编号` 引用后紧跟全角标点（`（）：，。；！？`）时，PingCode 不把全角字符识别为链接终止，会把后续文字吞进超链接：`.../pull/639（base: develop）` 的链接会变成 `.../639（base: develop）` 而失效，`#REP-1088/(feat)project-loading-skeleton（commit 7b4d5c94，已推送）` 会把 `（commit…）` 并入分支链接。因此：
    - 链接、分支名、`#编号` 后只接**空格或换行**，再写补充说明；禁止与全角括号/冒号/逗号直接相连。
    - 安全写法：分行（片段独占一行），或片段后留空格再接半角括号/全角说明，如 `PR：https://github.com/atinc/reping/pull/639 (base: develop)`、`- 分支：#REP-1088/(feat)project-loading-skeleton （commit 7b4d5c94，已推送）`。
    - 半角 `)`/`]`、空格、换行是安全边界；全角标点不是。发送前检查每条含链接或分支号的评论。
 6. 过程信息只留在工作项评论，不在本地另存副本。
 
+### Markdown → HTML（描述与评论通用）
+
+PingCode REST API 的 `description` / `content` 是原样存储的字符串，网页端按 HTML 渲染，**服务端不做 Markdown 转换**。把 `## 目标`、`- 项目` 直接写进 API，页面就显示这些原始字符（实测 #REP-1287 描述、#REP-1286 评论）；网页编辑器里粘贴 Markdown 之所以正常，是因为编辑器先转成了 HTML（如 #REP-1430 描述）。
+
+统一做法：
+
+1. 用 Markdown 写正文（标题、列表、代码块、链接等）。
+2. 用本 skill 目录下的 `scripts/markdown-to-html.py` 转成 HTML（仅依赖 Python 3 标准库）：
+
+   ```bash
+   MD2HTML="<本 skill 目录>/scripts/markdown-to-html.py"
+   python3 "$MD2HTML" body.md > body.html
+   ```
+
+3. 用 `jq -n --arg` 把 HTML 序列化进请求体，`--dry-run` 检查后再发送：
+
+   ```bash
+   jq -n --arg content "$(cat body.html)" \
+     '{principal_type:"workitem", principal_id:"<工作项id>", content:$content}' \
+     | pc comments create --data @- --dry-run
+
+   jq -n --arg description "$(cat body.html)" '{description:$description}' \
+     | pc pjm workitem update <工作项id> --data @- --dry-run
+   ```
+
+4. 写后 `pc pjm workitem get` / `pc comments list` 复查：字段以 `<` 开头、`<ul>`/`<li>` 成对，网页端有列表与标题层级。
+
+转换映射（与 PingCode 编辑器产出一致）：
+
+| Markdown | HTML |
+|---|---|
+| `## 标题` | `<h2>标题</h2>` |
+| 段落 / 换行 | `<p>…</p>`，段内换行 `<br>` |
+| `- 项目` / `1. 项目` | `<ul><li>…</li></ul>` / `<ol><li>…</li></ol>`，缩进为嵌套 |
+| `- [ ]` / `- [x]` | `<li>☐ …</li>` / `<li>☑ …</li>` |
+| `` `code` `` / 代码块 | `<code>…</code>` / `<pre><code>…</code></pre>` |
+| `**粗体**` / `*斜体*` / `~~删除~~` | `<strong>` / `<em>` / `<del>` |
+| `[文字](URL)` | `<a href="URL">文字</a>` |
+| `> 引用` | `<blockquote>…</blockquote>` |
+
+注意：
+
+- 只转换要写入的片段；更新已有描述前先 `get` 原文，保留未修改的 HTML，避免整段覆盖。
+- 输入已是 HTML（以 `<p>` / `<h2>` / `<ul>` 开头）时脚本原样透传；要强制重转加 `--force`。
+- 转换后的 `<a>` 链接不再受全角标点影响，但裸链接仍会被 PingCode 自动识别，链接 / 引用边界规则继续适用。
+- `[@<用户ID>|<登录名>]` 是纯文本提及语法，转换不会改动它；不要写成 Markdown 链接。
+- 不要为排版手写 `<style>`、`<script>`、内联样式或 PingCode 不支持的标签。
+
 ## 11. Code Review 流程
 
 对指定工作项 / PR 做评审时走本节；**不认领、不改状态、不写代码、不合并 PR**。
 
 1. **防重复评审**：按完整编号查详情与评论，确认状态，并检查是否已有进行中标记或评审结论。已在评审中或已有结论时停下告知用户，除非用户明确要求重新评审。
-2. **立即评论留痕**：确认无重复后，先发纯文本评论，注明当前用户开始 Code Review 与 PR 地址，作为占用标记。
+2. **立即评论留痕**：确认无重复后，先发评论（Markdown 转 HTML，见「Markdown → HTML」），注明当前用户开始 Code Review 与 PR 地址，作为占用标记。
 3. **取 PR 与代码（只在临时目录）**：
    ```bash
    git fetch origin
@@ -392,6 +444,7 @@ CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/$REPO_NAME"
 - 没有 `#工作项编号` 却套用认领、评论、编号分支命名规则；或反过来，有编号却用仓库的 `feat/` 格式。
 - 把 Ship 产品工单（`#ITS-xxx`）当项目工作项去 `pc pjm workitem get`，或不带 `--product-id` 就 `ticket list`。
 - 手拼含换行的评论 JSON，导致正文出现字面量 `\n`；发送前不做 `--dry-run` 核对。
+- 把 Markdown 原文直接写进 `description` / 评论 `content`，指望 PingCode 自动转换；或反过来手拼大段 HTML。描述与评论都应先转 HTML 再发送。
 - 用 `workitem list --identifier <数字>` 取详情，跨项目命中同号工作项。
 - 直接开发 Feature，不先拆用户故事。
 - 不检查状态/负责人就认领，或对当前状态重复发起流转。
