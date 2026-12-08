@@ -6,10 +6,11 @@
  * - name 为小写 kebab-case，且与所在目录名一致
  * - name 不重复
  * - 仓库根目录不允许出现 SKILL.md（会导致其它 skill 被 Skills CLI 忽略）
+ * - 每个 skill 内的 Markdown 相对链接必须指向同 skill 目录内的真实文件（禁止断链、绝对路径与目录外符号链接）
  */
 
-import { readdir, readFile, stat } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,6 +113,86 @@ async function collectSkillFiles(dir, depth = 0, files = []) {
   return files;
 }
 
+async function collectMarkdownFiles(dir, depth = 0, files = []) {
+  if (depth > MAX_DEPTH) return files;
+
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return files;
+  }
+
+  for (const entry of entries) {
+    if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await collectMarkdownFiles(fullPath, depth + 1, files);
+    } else if (entry.isFile() && entry.name.endsWith(".md")) {
+      files.push(fullPath);
+    }
+  }
+
+  return files;
+}
+
+/** 剥离围栏代码块与行内代码片段，避免把示例代码误判为 Markdown 链接。 */
+function stripCode(markdown) {
+  return markdown
+    .replace(/^```[\s\S]*?^```/gm, "")
+    .replace(/^~~~[\s\S]*?^~~~/gm, "")
+    .replace(/`[^`\n]+`/g, "");
+}
+
+function extractLinkTargets(markdown) {
+  const cleaned = stripCode(markdown);
+  const targets = [];
+  const pattern = /!?\[[^\]]*\]\(([^)\n]+)\)/g;
+  for (const match of cleaned.matchAll(pattern)) {
+    let raw = match[1].trim();
+    if (raw.startsWith("<") && raw.includes(">")) {
+      raw = raw.slice(1, raw.indexOf(">")).trim();
+    } else {
+      raw = raw.split(/\s+/)[0];
+    }
+    if (raw) targets.push(raw);
+  }
+  return targets;
+}
+
+async function validateSkillLinks(skillDir) {
+  const realSkillDir = await realpath(skillDir);
+  const mdFiles = await collectMarkdownFiles(skillDir);
+  for (const mdFile of mdFiles) {
+    const content = await readFile(mdFile, "utf8");
+    for (const rawTarget of extractLinkTargets(content)) {
+      if (rawTarget.startsWith("#") || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawTarget)) continue;
+      const cleanTarget = decodeURIComponent(rawTarget.split(/[?#]/)[0]);
+      if (!cleanTarget) continue;
+      if (isAbsolute(cleanTarget)) {
+        fail(mdFile, `不允许在 skill 内使用绝对路径链接 "${rawTarget}"`);
+        continue;
+      }
+      const resolvedTarget = resolve(dirname(mdFile), cleanTarget);
+      const relToSkill = relative(skillDir, resolvedTarget);
+      if (relToSkill.startsWith("..") || isAbsolute(relToSkill)) {
+        fail(mdFile, `相对链接 "${rawTarget}" 指向所属 skill 目录之外`);
+        continue;
+      }
+      try {
+        await stat(resolvedTarget);
+        const realTarget = await realpath(resolvedTarget);
+        const realRel = relative(realSkillDir, realTarget);
+        if (realRel.startsWith("..") || isAbsolute(realRel)) {
+          fail(mdFile, `链接 "${rawTarget}" 通过符号链接指向所属 skill 目录之外`);
+        }
+      } catch {
+        fail(mdFile, `相对链接 "${rawTarget}" 指向的文件不存在`);
+      }
+    }
+  }
+}
+
 async function main() {
   try {
     const rootSkill = await stat(join(ROOT, "SKILL.md"));
@@ -183,6 +264,8 @@ async function main() {
     if (body.length > 0 && body.length < 50) {
       warn(file, "正文较短，确认是否遗漏了执行步骤");
     }
+
+    await validateSkillLinks(dirname(file));
   }
 
   for (const message of warnings) {
