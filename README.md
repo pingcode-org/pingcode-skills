@@ -36,9 +36,12 @@ Skill 安装只提供操作指南。执行 PingCode 任务还需要安装 CLI（
 npm install -g @pingcode/cli@next
 pc --version
 pc login
+# 支持同时登录多个团队/私有部署环境
+pc auth list
+pc auth switch
 ```
 
-私有部署先执行 `pc config set base-url <URL>`，再登录。不要在聊天里粘贴令牌或密钥。
+私有部署可直接执行 `pc login --base-url <URL>`（或先 `pc config set base-url <URL>`）；跨团队单次调用可用 `--team <TEAM>`。不要在聊天里粘贴令牌或密钥。
 安装后的 skill 可在任意目录使用，不需要克隆 CLI 源码或安装 Rust。
 当前使用 `next` 预发布渠道；安装后以 `pc --version` 和命令帮助确认可用能力。
 

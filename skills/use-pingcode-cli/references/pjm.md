@@ -20,7 +20,7 @@ https://developer.pingcode.com/restapi/pingcode/postV2PjmWorkitems
 
 ## 查找和更新工作项
 
-通过 `pc pjm workitem get ABC-42` 按完整编号（`whole_identifier`）读取工作项，该参数也接受 `id` 或 `short_id`。已知完整编号时直接 `get`，不要扫描列表。后续写入保留并使用返回的对象 `id`；存在 `whole_identifier` 和 `html_url` 时一并汇报。列表过滤和结构化搜索见[查询与分页](query.md)，负责人通过组织命令解析。
+通过 `pc pjm workitem get ABC-42` 按完整编号（`whole_identifier`）读取工作项，该参数也接受 `id` 或 `short_id`。已知完整编号时直接 `get`，不要扫描列表；手里只有纯数字序号而无项目前缀时，先解析项目 ID 再用 `pc pjm workitem list --project-id <project-id> --identifier <n>` 精确查询，避免不带 `--project-id` 跨项目命中同号工作项。后续写入保留并使用返回的对象 `id`；存在 `whole_identifier` 和 `html_url` 时一并汇报。列表过滤和结构化搜索见[查询与分页](query.md)，负责人通过组织命令解析。
 
 更新前先读取工作项。修改状态或自定义属性时，按[字段 ID、状态流转与取值](fields.md)解析适用的字典和允许的流转。查看 `pc pjm workitem update --help`，只构造本次要求的修改，再 GET 对比字段。企业级状态名称相符，并不足以证明工作项可以进入该状态。
 
