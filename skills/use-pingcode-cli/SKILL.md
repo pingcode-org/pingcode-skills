@@ -1,6 +1,6 @@
 ---
 name: use-pingcode-cli
-description: 通过已安装的 pc CLI 查询或修改 PingCode 项目、工作项、产品需求、工单、测试、知识库、组织数据和 Nexus 应用平台 API。当用户希望在 PingCode 中完成任务或配置 PingCode CLI 登录时使用。
+description: 通过已安装的 pc CLI 查询或修改 PingCode 项目、工作项、产品需求、工单、测试、知识库、组织数据和 Nexus 应用平台 API。当用户希望在 PingCode 中完成任务，或配置、切换 PingCode CLI 多团队登录时使用。
 ---
 
 # 使用 PingCode CLI
@@ -13,7 +13,7 @@ description: 通过已安装的 pc CLI 查询或修改 PingCode 项目、工作�
 
 - Codex 的 `exec_command` 支持受控提权时，从第一次调用起设置 `sandbox_permissions="require_escalated"`，并按平台要求填写 `justification`；其他平台使用其支持的宿主执行机制。当前已经是宿主环境时直接执行。
 - 宿主执行仍遵守平台审批；技能不授予额外业务写入权限，也不能绕过拒绝或沙箱限制。平台不提供宿主执行或审批拒绝时，不转到沙箱重试凭据读取，说明当前环境无法验证登录，并按[鉴权与配置](references/authentication.md)处理。
-- 保持同一系统用户、CLI、API 地址和配置目录；不要复制凭据、读取秘密文件内容或改用明文存储。后续命令持续使用同一宿主环境。
+- 保持同一系统用户、CLI、目标团队、API 地址和配置目录；不要复制凭据、读取秘密文件内容或改用明文存储。后续命令持续使用同一宿主环境。
 
 ## 检查 CLI
 
@@ -26,7 +26,7 @@ description: 通过已安装的 pc CLI 查询或修改 PingCode 项目、工作�
 | 任务 | 参考资料 |
 | --- | --- |
 | 请求字段、scope、响应结构或 API 语义 | [API 文档检索](references/api-docs.md) |
-| 登录、配置、鉴权或连通性问题 | [鉴权与配置](references/authentication.md) |
+| 登录、多团队切换、配置、鉴权或连通性问题 | [鉴权与配置](references/authentication.md) |
 | 筛选、搜索、日期范围、分页或大结果集 | [查询与分页](references/query.md) |
 | 字典 ID、状态流转、自定义属性或日期值 | [字段取值](references/fields.md) |
 | 项目、工作项、迭代、看板、发布及配置 | [项目管理](references/pjm.md) |
@@ -42,7 +42,7 @@ description: 通过已安装的 pc CLI 查询或修改 PingCode 项目、工作�
 
 ## 执行用户任务
 
-1. 本次对话首次执行 API 任务前运行 `pc doctor`；更换 API 地址、登录或执行环境时重跑。提示未登录或凭据不可读时，先按鉴权资料排查沙箱与宿主环境差异，不直接要求重新登录。后续命令沿用已验证且获准的执行环境；可选身份 scope 警告不等于登录无效。已知 ID 的离线 `--dry-run` 和本地配置操作无需联网预检。
+1. 本次对话首次执行 API 任务前运行 `pc doctor`；更换目标团队、API 地址、登录或执行环境时重跑。涉及多团队或跨团队任务时，先按[鉴权与配置](references/authentication.md)用 `pc auth list` 确认已保存团队，并用全局 `--team <TEAM>` 单次指定目标与预检（`pc --team <TEAM> doctor`），不擅自 `pc auth switch` 改动用户默认激活团队，也不对多个团队隐式轮询。提示未登录或凭据不可读时，先排查沙箱与宿主环境差异，不直接要求重新登录。后续命令沿用已验证且获准的执行环境；可选身份 scope 警告不等于登录无效。已知 ID 的离线 `--dry-run` 和本地配置操作无需联网预检。
 2. 按操作帮助确定参数；JSON 请求体按 API 文档检索规则核对，本地示例不能替代契约。字段无法确认时先完成有用的读取，在受影响的写入前说明缺口。
 3. 用读命令将名称解析为 ID，使用用户提供或 API 返回的值，歧义需确认。已知 ID 或完整编号优先 `get`。只有帮助支持时才传分页参数；一页结果不能证明对象不存在。
 4. 实际写入前重新查询已有目标及本次决策依赖的数据；缺少字段先补读，不从摘要或旧缓存推断写入条件，详见查询资料。执行授权操作，用户要求预览时用 `--dry-run`；离线预览可跳过联网检查，但须说明当前数据未验证。JSON 对象经 `--data` 传入，支持内联、`@file.json`、`@-` stdin；请求体文件放临时目录。上传参数以操作帮助为准。
@@ -50,7 +50,7 @@ description: 通过已安装的 pc CLI 查询或修改 PingCode 项目、工作�
 
 ## 控制输出与处理错误
 
-- 业务 stdout 为 JSON；诊断和 dry-run 预览在 stderr。登录、配置等命令的文本/JSON 差异见鉴权资料。
+- 业务和 `doctor` 的 JSON 结果在 stdout；`doctor` 勾叉清单、verbose 日志和 dry-run 预览在 stderr。`auth`、`login`、`logout`、`whoami` 和 `config` 的文本/JSON 差异见鉴权资料。
 - 大列表、长正文和导出先保存到临时文件，再按任务字段筛选、汇总；保留原文来源、分页完整性、失败项和退出码，详见查询资料。摘要缺字段不代表原值为空，不能将摘要作为写请求模板。
 - 错误保留 HTTP 状态与业务码，不一律归为凭据无效。批量请求检查每项 `state`；HTTP 成功也可能有单项失败，退出码 2 不代表全部失败。
 - 安全读优先使用 CLI 的 `--retries` / `--max-retry-wait`，不叠加 Agent 重试循环。写入结果不确定时先读取确认，不整批重放，详见限流资料。

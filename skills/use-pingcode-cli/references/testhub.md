@@ -16,7 +16,7 @@
 4. 通过 `pc testhub testrun-status list-for-library --library-id <library-id>` 解析执行结果字典。查看 `pc testhub testrun update --help`，按文档请求体使用返回的状态 ID 记录用户提供的测试结果。用例生命周期状态、计划状态和执行的 `status_id` 不同。创建执行记录不会实际执行测试，也不能证明测试通过。提交步骤结果或选择 `replace` 而非 `update` 前，先核对 Docs 页面。
 5. GET 执行记录，验证计划、用例和结果。需要执行历史时查看 `pc testhub testrun histories --help`。用例历史通过 `pc testhub testcase histories <case-id>` 查询，再通过 `pc testhub testcase get-history <case-id> <history-id>` 查看某个历史版本。
 
-失败执行需要关联缺陷时，读取[项目管理](pjm.md)和[共享资源与错误处理](common.md)：解析或创建用户要求的缺陷，再通过 `relations` 将执行关联到工作项。分别验证两个步骤，部分成功时保留已取得的 ID。附件和评论同样参考 `common` 主题。
+失败执行需要关联缺陷时，读取[项目管理](pjm.md)和[共享资源与错误处理](common.md)：解析或创建用户要求的缺陷，再通过 `relations` 将执行关联到工作项。分别验证两个步骤，部分成功时保留已取得的 ID。附件和评论见[共享资源与错误处理](common.md)。
 
 ## 状态配置与能力限制
 
