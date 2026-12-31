@@ -17,6 +17,8 @@ pc wiki page get-content <page-id> --format-type markdown
 
 更新会替换正文，应保留本次修改范围之外的内容，通过 `--data @file.json` 或 stdin 传入完整的目标正文。Markdown 请求体示例为 `{"content":"...","format_type":"markdown"}`。用户内容先做 JSON 编码再交给 CLI；转换格式可能丢失相关内容时，先解决该限制再写入。写后以相同格式读取正文验证。
 
+采用 Selene 的页面可参考 [Markdown 提及与工作项引用](common.md#markdown-提及与工作项引用)。保留已有提及时优先读写 `block`，避免把导出的 `@名称` 当成带 ID 的提及写回。
+
 创建带初始正文的页面时，通过 `pc wiki page create --help` 的 Docs 链接核对必填字段和支持格式；结果中存在 `html_url` 时返回给用户。
 
 ## 查看或恢复版本

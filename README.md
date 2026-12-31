@@ -4,6 +4,8 @@
 
 ## 安装
 
+已有 `pc` 时，运行 `pc skills install` 即可为当前用户的 Codex 安装或更新 `use-pingcode-cli`。可用 `--agent claude-code` 指定助手，或用 `--project` 仅安装到当前项目。此命令通过 npx 安装，需要 Node.js 22.20+，不包含 `workitem-driven-development`。
+
 使用 [Skills CLI](https://github.com/vercel-labs/skills)（需要 Node.js 22.20+）：
 
 ```bash
@@ -30,10 +32,10 @@ npx skills remove use-pingcode-cli -g
 > 不指定 `-g` 时默认安装到当前项目（如 `.agents/skills/`、`.claude/skills/`、`.cursor/skills/` 等）。
 > 支持 OpenCode、Claude Code、Cursor、Codex 等 Agent，也可通过 `--agent` 指定。
 
-Skill 安装只提供操作指南。执行 PingCode 任务还需要安装 CLI（Node.js 22+），并在本机完成登录：
+执行 PingCode 任务还需要 CLI 和可用凭据。通过 npm 安装正式版需要 Node.js 22+。
 
 ```bash
-npm install -g @pingcode/cli@next
+npm install -g @pingcode/cli
 pc --version
 pc login
 # 支持同时登录多个团队/私有部署环境
@@ -41,15 +43,15 @@ pc auth list
 pc auth switch
 ```
 
-私有部署可直接执行 `pc login --base-url <URL>`（或先 `pc config set base-url <URL>`）；跨团队单次调用可用 `--team <TEAM>`。不要在聊天里粘贴令牌或密钥。
-安装后的 skill 可在任意目录使用，不需要克隆 CLI 源码或安装 Rust。
-当前使用 `next` 预发布渠道；安装后以 `pc --version` 和命令帮助确认可用能力。
+私有部署可用 `pc login --base-url <URL>`。跨团队单次调用可用 `--team <TEAM>`，CI 可通过 `PC_TOKEN` 临时鉴权，详见[鉴权与配置](skills/use-pingcode-cli/references/authentication.md)。不要在聊天里粘贴令牌或密钥。
+
+`pc upgrade --check` 只检查更新，`pc upgrade` 升级 CLI。默认渠道为正式版 `latest`，预览版需指定 `--channel next`。升级 CLI 不会同步更新 Skill。
 
 ## 可用 Skills
 
 | Skill | 说明 |
 | --- | --- |
-| [`use-pingcode-cli`](skills/use-pingcode-cli/SKILL.md) | 基于 PingCode REST API v2.0，通过 `pc` 完成查询、按编号获取工作项、创建、改状态、评论等操作；CLI 的 npm 包为 `@pingcode/cli` |
+| [`use-pingcode-cli`](skills/use-pingcode-cli/SKILL.md) | 基于 PingCode REST API v2.0，通过 `pc` 查询和修改工作项、[发布多格式评论与 Markdown 提及](skills/use-pingcode-cli/references/common.md#评论与回复)等 |
 | [`workitem-driven-development`](skills/workitem-driven-development/SKILL.md) | 通过 `#工作项编号` 驱动开发任务：取工作项、认领、分支、提交、PR、合并与 `docs/` 沉淀 |
 
 `workitem-driven-development` 依赖 `use-pingcode-cli`。按名称安装工作流时，请同时选择两者：
@@ -59,7 +61,7 @@ npx skills add pingcode-org/pingcode-skills --skill use-pingcode-cli workitem-dr
 ```
 
 `use-pingcode-cli` 的入口包含核心流程，11 份主题资料和文档检索规则随 skill 一起安装，按任务读取。
-Skill 与 CLI 独立更新：命令和参数以本机 `pc --help` 为准；API 细节按[文档检索规则](skills/use-pingcode-cli/references/api-docs.md)从生产官方文档核对。
+命令和参数以本机 `pc --help` 为准。API 细节按[文档检索规则](skills/use-pingcode-cli/references/api-docs.md)从生产官方文档核对。
 
 ## 目录结构
 
