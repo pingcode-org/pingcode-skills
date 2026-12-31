@@ -25,6 +25,7 @@ CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/$REPO_NAME"
 ```bash
 pc pjm workitem get ABC-42
 pc comments list --principal-type workitem --principal-id <工作项id>
+pc attachments list --principal-type workitem --principal-id <工作项id>
 ```
 
 要点：
@@ -59,7 +60,7 @@ pc ship ticket list --product-id <产品ID> --keywords "T3745"
 
 - **`ticket list` 必须带 `--product-id`**：不带时 `--keywords` 只按编号匹配，会命中其他产品的同号工单（如 `PC-T3745`）。
 - 只用 `get` 不需要先解析 product id；详情里的产品/状态/类型 id 复用作法与项目工作项相同。
-- 工单的评论、附件同样走 `pc comments` / `pc attachments`。
+- 工单的评论、附件同样走 `pc comments` / `pc attachments`。下文工作项示例用于工单时，主体类型改为 `ticket`，主体 ID 用工单详情的 `id`。
 - 后续认领、评论、分支、PR、收尾流程与项目工作项完全一致，不另开一套。
 
 ## 2. 类型判断
@@ -236,17 +237,16 @@ Conventional Commits：
    - 指定其他人（姓名或登录名，再由你解析成 `pc` 用户 ID）；
    - 只提交、不通知（不发评论、不加 reviewer）。
 3. **用户选「通知」时**：只 @ 用户指定的人，不擅自多 @。
-   - PingCode 工作项评论（mention 格式）：
+   - 在 PingCode 工作项上发 Markdown 评论。将示例中的 ID、显示名和 PR 地址换成已核实的值，也可用 `[@用户ID]` 省略显示名。
      ```bash
-     COMMENT="[@<用户ID>|<登录名>] 麻烦评审 PR：<PR URL>
+     COMMENT="[@u1|小王] 麻烦评审 PR https://example.org/pull/42
 
      变更概要……"
      jq -n --arg content "$COMMENT" \
-       '{principal_type:"workitem", principal_id:"<工作项id>", content:$content}' \
+       '{principal_type:"workitem", principal_id:"<工作项id>", format_type:"markdown", content:$content}' \
        | pc comments create --data @- --dry-run   # 先 dry-run 核对 content，去掉 --dry-run 再发
      ```
-     避免手拼 JSON；手工构造时 `\n` 才是换行，`\\n` 会留下字面量。
-     提及语法只认 `[@<用户ID>|<登录名>]`，只写 `@登录名` 不触发通知；遵守链接 / 引用边界规则（URL、分支名、`#编号` 后必须换行或空格）。
+     若用户指定整个用户组，用 `pc organization group list` 核实组 ID，再写 `[@group:组ID|组名]`。纯文本或裸 `@登录名` 不会创建 Markdown 提及。发布后按评论 ID 回读，看到 `@名称` 不能证明通知已送达。
    - GitHub（尽力而为，仅当账号已确认）：
      ```bash
      gh api -X POST repos/<owner>/<repo>/pulls/<n>/requested_reviewers \
@@ -275,23 +275,21 @@ git push --force-with-lease
 1. 复查工作项状态：
    - 已是完成态（如“已修复”/“已完成”，常由 PR 合并自动化流转）则不再重复设置，仅核对结果。
    - 否则才把状态置为完成态，状态 id 按项目实际配置解析。
-2. 追加一条**纯文本**总结评论：交付内容、验证结果、评审通知情况（已通知谁 / 用户选择不通知）、后续衔接。
+2. 追加一条总结评论，写明交付内容、验证结果、评审通知情况和后续衔接。以下示例用 Markdown 列点。
 
    ```bash
-   COMMENT="交付内容……
-   - 验证：……
-   - 评审：……"
+   COMMENT="- 交付内容……
+   - 验证结果……
+   - 评审情况……
+   - 后续衔接……"
    jq -n --arg content "$COMMENT" \
-     '{principal_type:"workitem", principal_id:"<工作项id>", content:$content}' \
-     | pc comments create --data @-
+     '{principal_type:"workitem", principal_id:"<工作项id>", format_type:"markdown", content:$content}' \
+     | pc comments create --data @- --dry-run
    ```
-   正文含换行时优先这种 `jq -n --arg` + `--data @-` 写法，必要时先加 `--dry-run` 核对。
-3. 需要 @ 人时用 `[@<用户ID>|<登录名>]`；用户 ID 经 `pc organization user list` 解析。只写 `@登录名` 不会触发提及。
-4. 评论换行分段、用 `-`/`1.` 列点，不写 HTML 标签。
-5. **链接 / 引用边界（PingCode 自动链接规则，实测）**：裸链接、分支名（如 `#REP-1088/(feat)project-loading-skeleton`）与 `#编号` 引用后紧跟全角标点（`（）：，。；！？`）时，PingCode 不把全角字符识别为链接终止，会把后续文字吞进超链接：`.../pull/639（base: develop）` 的链接会变成 `.../639（base: develop）` 而失效，`#REP-1088/(feat)project-loading-skeleton（commit 7b4d5c94，已推送）` 会把 `（commit…）` 并入分支链接。因此：
-   - 链接、分支名、`#编号` 后只接**空格或换行**，再写补充说明；禁止与全角括号/冒号/逗号直接相连。
-   - 安全写法：分行（片段独占一行），或片段后留空格再接半角括号/全角说明，如 `PR：https://github.com/atinc/reping/pull/639 (base: develop)`、`- 分支：#REP-1088/(feat)project-loading-skeleton （commit 7b4d5c94，已推送）`。
-   - 半角 `)`/`]`、空格、换行是安全边界；全角标点不是。发送前检查每条含链接或分支号的评论。
+   核对预览中的主体、格式和换行后，去掉 `--dry-run` 发送并回读。
+3. 总结中记录评审人姓名即可，避免重复提及。需要再次提醒时按[评审通知](#询问评审通知开-pr-后必做)处理。
+4. 普通文字可省略 `format_type`。其他格式和适用范围见 `use-pingcode-cli` 的「评论与回复」。
+5. 发送前检查裸 URL、分支名和 `#编号`，与后续说明或全角标点之间留空格或换行，如 `https://example.org/pull/42 （已合并）`。
 6. 过程信息只留在工作项评论，不在本地另存副本。
 
 ## 11. Code Review 流程
@@ -299,7 +297,7 @@ git push --force-with-lease
 对指定工作项 / PR 做评审时走本节；**不认领、不改状态、不写代码、不合并 PR**。
 
 1. **防重复评审**：按完整编号查详情与评论，确认状态，并检查是否已有进行中标记或评审结论。已在评审中或已有结论时停下告知用户，除非用户明确要求重新评审。
-2. **立即评论留痕**：确认无重复后，先发纯文本评论，注明当前用户开始 Code Review 与 PR 地址，作为占用标记。
+2. 确认无重复后，**先发评论留痕**，注明当前用户开始 Code Review 与 PR 地址，作为占用标记。
 3. **取 PR 与代码（只在临时目录）**：
    ```bash
    git fetch origin
@@ -311,7 +309,7 @@ git push --force-with-lease
 5. **默认不在本地跑任何检查命令**；CI 结果直接查 PR 的 status checks（`gh pr view <n> --json statusCheckRollup`）并引用到结论里，CI 失败或缺失如实说明，不得声称跑过未执行的检查。仓库流程明确要求本地跑时才跑，并说明跑了哪些。
 6. **给结论**：只允许「通过 / 拒绝 / 不确定」三选一并附理由，提交用户选择。
 7. **PR 侧只发评审意见**：按用户选择用 `gh pr review <n> --approve|--request-changes|--comment` 提交；不合并、不推送、不改作者分支（合并是作者/负责人的动作）。
-8. **工作项侧只评论**：结论与依据以纯文本评论发到工作项，与开始标记对应；不改状态、不认领、不改负责人。
+8. 在工作项上**只发评论**说明结论与依据，与开始标记对应。保持状态和负责人不变。
 9. 结束移除 worktree 和临时分支：
    ```bash
    git worktree remove "<临时目录>/${REPO_NAME}-pr<n>"

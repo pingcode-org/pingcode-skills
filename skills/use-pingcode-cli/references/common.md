@@ -43,9 +43,40 @@ pc relations create --data '{"principal_type":"testrun","principal_id":"<run-id>
 
 来源：https://developer.pingcode.com/restapi/pingcode/postV2Relations
 
-## 评论、文件与工时
+## 评论与回复
 
-评论先解析主体，查看 `pc comments create --help` 及 Docs 页面，再提交用户要求的内容并验证返回评论；多行或含引号/反斜杠的正文先做 JSON 编码再经 `--data @file.json` 或 stdin 传入，避免手拼 JSON 产生字面量 `\n`。评论没有更新命令，除非用户明确要求替换，否则不要通过删除再发布模拟编辑。
+`pc comments create` 通过 `--data` 传 `principal_type`、`principal_id` 和 `content`。工作项用 `workitem` 和详情返回的 `id`，工单用 `ticket` 和工单 ID，评审用对应的 `*_review` 和评审 ID。回复同一主体下的评论时加 `reply_comment_id`。
+
+支持多格式的 Open API v2 在 JSON 中用 `format_type` 指定输入格式。`pc comments create --help` 和[创建评论文档](https://developer.pingcode.com/restapi/pingcode/postV2Comments)可能未列全字段，可结合目标部署的版本说明或已有响应核对。不要发测试评论探测支持情况。
+
+| `format_type` | `content` |
+| --- | --- |
+| `text`（默认） | 非空纯文本字符串，适合普通进展，不解析 Markdown 提及 |
+| `markdown` | 非空 Markdown 字符串，适合列表、链接、提及和工作项引用 |
+| `html` | 非空 HTML 字符串，如 `<p>已验证</p>` |
+| `block` | 非空 Selene 块数组，如 `[{"type":"paragraph","children":[{"text":"已验证"}]}]`，不要把数组编码成字符串 |
+
+### Markdown 提及与工作项引用
+
+- 成员用 `[@u1|小王]` 或 `[@u1]`。用 `pc organization user list --keywords "小王"` 核实用户 `id`。直接写 `@小王` 或 `[@user:u1]` 只会显示文字。
+- 用户组用 `[@group:g1|研发组]` 或 `[@group:g1]`。用 `pc organization group list` 查组 `id`。只提及用户指定的成员或组，名称可省，ID 必填。
+- 工作项用完整编号 `#DEMO-83`。服务端支持编号解析且能唯一匹配可见工作项时才生成引用，否则可能保留为文字。正文引用不会代替创建工作项关联。
+- 行内代码、代码块、链接和转义文本中的标记不会触发解析。Markdown 表格中的分隔符可写成 `\|`。
+
+将示例中的主体 ID、`u1`、`g1` 和编号换成已核实的值。多行正文用 JSON 序列化后经 `--data @-` 或 `--data @file.json` 传入。
+
+```sh
+pc comments create --dry-run --data '{"principal_type":"workitem","principal_id":"<工作项ID>","format_type":"markdown","content":"请 [@u1|小王] 和 [@group:g1|研发组] 复核 #DEMO-83"}'
+```
+
+### 回读与验证
+
+- 创建后核对返回的 `id`、`format_type` 和 `content`，再用 `pc comments get <评论ID> --principal-type workitem --principal-id <工作项ID>` 回读。回复还要核对 `reply_comment.id`。
+- Open 的详情和列表按查询参数 `format_type` 选择**输出**格式，默认 `text`。CLI 1.0.0 的 `get` 和 `list` 尚无 `--format-type`。看到纯文本不能推断原始格式或通知是否送达。
+- 文本和 Markdown 导出可能只显示 `@名称`，直接回写会丢失提及身份。可取得 `block` 时，按节点检查成员 `mention.uid`、组 `mention-user-group._id` 和工作项 `relation-work-item._id`。
+- 格式不支持时不要静默降级重发。评论没有更新命令，未经明确要求不要删除再发布。
+
+## 文件与工时
 
 文件上传查看 `pc attachments upload-file --help` 及文件参数。JSON 代码段上传是另一个操作，不能把它当作文件字节的替代编码。验证附件元数据及其主体，不打印二进制内容。
 
